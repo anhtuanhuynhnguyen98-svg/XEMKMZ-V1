@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bản Đồ Hiện Trường Pro - VN2000, KMZ/CAD, Đo Đạc & Xuất Dữ Liệu</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; }
+    #map { width: 100%; height: 100%; z-index: 1; transition: transform 0.2s ease; }
+
+    /* Top Search Bar */
+    .top-container {
+      position: absolute; top: 12px; left: 12px; right: 64px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .search-pill {
+      display: flex; align-items: center; background: #ffffff;
+      border-radius: 24px; padding: 4px 14px; height: 44px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: auto;
+    }
+    .search-pill input {
+      flex: 1; border: none; outline: none; font-size: 14px; color: #1f2937; background: transparent;
+    }
+    .search-pill button {
+      background: none; border: none; font-size: 18px; cursor: pointer; color: #2563eb; padding-left: 8px;
+    }
+
+    /* Status Pills */
+    .pill-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+    .dark-pill {
+      background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+      padding: 5px 12px; border-radius: 16px; font-size: 12px; font-weight: 500;
+      border: 1px solid rgba(255,255,255,0.15); pointer-events: auto; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dark-pill:hover { background: #2563eb; }
+
+    /* Right Side Stack */
+    .right-stack {
+      position: absolute; top: 12px; right: 12px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .sq-btn {
+      width: 42px; height: 42px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.16); font-size: 18px; font-weight: 600;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.35); line-height: 1.1;
+    }
+    .sq-btn span.sub { font-size: 9px; font-weight: 400; color: #cbd5e1; margin-top: 2px; }
+    .sq-btn.active { background: #2563eb; border-color: #60a5fa; }
+
+    /* Bottom Dock 8 Buttons */
+    .bottom-dock {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 1000;
+      background: rgba(15, 23, 42, 0.97); border-top: 1px solid #334155;
+      display: grid; grid-template-columns: repeat(8, 1fr);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .dock-item {
+      background: none; border: none; color: #94a3b8;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 8px 2px; gap: 4px; font-size: 11px; cursor: pointer;
+    }
+    .dock-item .ico { font-size: 18px; }
+    .dock-item.active {
+      background: rgba(37, 99, 235, 0.25); color: #38bdf8; font-weight: 600;
+      border-top: 2px solid #38bdf8;
+    }
+
+    /* Floating Tool / Result Card */
+    .float-card {
+      position: absolute; bottom: 64px; left: 12px; right: 12px; z-index: 1000;
+      background: rgba(15, 23, 42, 0.96); color: #f8fafc;
+      border: 1px solid #475569; border-radius: 12px; padding: 12px;
+      font-size: 13px; display: none; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    }
+    .float-card.show { display: block; }
+    .float-head { display: flex; justify-content: space-between; font-weight: 600; color: #38bdf8; margin-bottom: 6px; }
+    .float-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .chip-btn {
+      background: #334155; color: #fff; border: none; padding: 6px 12px;
+      border-radius: 8px; font-size: 12px; cursor: pointer; font-weight: 500;
+    }
+    .chip-btn.blue { background: #2563eb; }
+    .chip-btn.green { background: #059669; }
+    .chip-btn.red { background: #dc2626; }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.show { display: flex; }
+    .modal-box {
+      background: #1e293b; color: #f8fafc; width: 100%; max-width: 420px; max-height: 85vh;
+      overflow-y: auto; border-radius: 16px; border: 1px solid #334155; padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+    .modal-box h3 { text-align: center; font-size: 17px; margin-bottom: 4px; }
+    .modal-box p.sub { text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 14px; }
+    .opt-card {
+      background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+      padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+    }
+    .opt-card:hover { border-color: #38bdf8; }
+    .opt-card .big-ico { font-size: 24px; }
+    .opt-card .title { font-weight: 600; font-size: 14px; }
+    .opt-card .desc { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .link-close { display: block; text-align: center; color: #94a3b8; font-size: 13px; margin-top: 12px; text-decoration: underline; cursor: pointer; }
+
+    /* Layer List Items */
+    .layer-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; margin-bottom: 8px;
+    }
+    .layer-row label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; flex: 1; }
+
+    /* CAD Text Label & Snap */
+    .cad-text-label {
+      color: #fef08a; font-size: 11px; font-weight: 600; white-space: nowrap;
+      text-shadow: 1px 1px 2px #000, -1px -1px 2px #000; pointer-events: none;
+    }
+    .snap-box {
+      width: 14px; height: 14px; border: 2px solid #facc15; background: rgba(250, 204, 21, 0.4);
+      border-radius: 2px; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <div class="top-container">
+    <div class="search-pill">
+      <input type="text" id="searchInput" placeholder="Toạ độ VN2000 (X, Y), WGS84 hoặc tên địa danh..." onkeydown="if(event.key==='Enter') doSearch()" />
+      <button onclick="doSearch()">🔍</button>
+    </div>
+    <div class="pill-row">
+      <div class="dark-pill" id="pillFile" onclick="openModal('fileModal')">Chưa mở file</div>
+      <div class="dark-pill" id="pillVN2000" onclick="openModal('vn2000Modal')">VN2000 · TP.HCM · 105°45'</div>
+    </div>
+  </div>
+
+  <!-- Right Controls -->
+  <div class="right-stack">
+    <button class="sq-btn" onclick="map.zoomIn()">+</button>
+    <button class="sq-btn" onclick="map.zoomOut()">−</button>
+    <button class="sq-btn" onclick="toggleFullScreen()" title="Toàn màn hình">⛶</button>
+    <button class="sq-btn active" id="btnLabel" onclick="toggleLabels()">
+      <span>Aa</span><span class="sub">Đường</span>
+    </button>
+    <button class="sq-btn" id="btnCompass" onclick="toggleCompass()">
+      <span>🧭</span><span class="sub">Xoay</span>
+    </button>
+    <button class="sq-btn active" id="btnSnap" onclick="toggleSnap()">
+      <span>🧲</span><span class="sub">Bắt điểm</span>
+    </button>
+  </div>
+
+  <!-- Map -->
+  <div id="map"></div>
+
+  <!-- Floating Status Card -->
+  <div class="float-card" id="floatCard">
+    <div class="float-head">
+      <span id="cardTitle">Công cụ</span>
+      <span style="cursor:pointer; color:#94a3b8;" onclick="closeCard()">✕</span>
+    </div>
+    <div id="cardBody"></div>
+    <div class="float-btns" id="cardBtns"></div>
+  </div>
+
+  <!-- Bottom Dock 8 Buttons -->
+  <div class="bottom-dock">
+    <button class="dock-item" onclick="openModal('fileModal')">
+      <span class="ico">📁</span><span>Dự án</span>
+    </button>
+    <button class="dock-item" onclick="openLayerManager()">
+      <span class="ico">☰</span><span>Lớp</span>
+    </button>
+    <button class="dock-item" onclick="switchBasemap()">
+      <span class="ico">🌐</span><span>Nền</span>
+    </button>
+    <button class="dock-item" id="btnMeasure" onclick="openMeasureMenu()">
+      <span class="ico">📏</span><span>Đo</span>
+    </button>
+    <button class="dock-item" id="btnDraw" onclick="openDrawMenu()">
+      <span class="ico">✏️</span><span>Vẽ</span>
+    </button>
+    <button class="dock-item" id="btnGPS" onclick="toggleGPS()">
+      <span class="ico">◎</span><span>GPS</span>
+    </button>
+    <button class="dock-item" id="btnTrack" onclick="toggleTracking()">
+      <span class="ico">🛣️</span><span>Hành trình</span>
+    </button>
+    <button class="dock-item" onclick="zoomToData()">
+      <span class="ico">⛶</span><span>Vừa</span>
+    </button>
+  </div>
+
+  <!-- Modal Mở & Xuất Dự Án -->
+  <div class="modal-bg show" id="fileModal">
+    <div class="modal-box">
+      <h3>Quản lý Dữ liệu & Dự án</h3>
+      <p class="sub">Mở bản vẽ hiện trường hoặc xuất dữ liệu sang KMZ/KML</p>
+      
+      <label class="opt-card">
+        <span class="big-ico">📐</span>
+        <div>
+          <div class="title">Mở CAD – DXF (Hệ VN-2000)</div>
+          <div class="desc">Đọc Line, Polyline, Circle, Arc và Text lý trình</div>
+        </div>
+        <input type="file" accept=".dxf" style="display:none;" onchange="loadFile(event, 'dxf')" />
+      </label>
+
+      <label class="opt-card">
+        <span class="big-ico">🗺️</span>
+        <div>
+          <div class="title">Mở KMZ / KML</div>
+          <div class="desc">Bình đồ tuyến, ranh GPMB, cọc giải phóng</div>
+        </div>
+        <input type="file" accept=".kmz,.kml" style="display:none;" onchange="loadFile(event, 'kmz')" />
+      </label>
+
+      <div class="opt-card" onclick="exportCurrentDataToKMZ()">
+        <span class="big-ico">💾</span>
+        <div>
+          <div class="title" style="color:#38bdf8;">Xuất dữ liệu đang mở sang KMZ</div>
+          <div class="desc">Chuyển đổi bản vẽ CAD/vẽ tay sang file .KMZ mở trên Google Earth</div>
+        </div>
+      </div>
+
+      <span class="link-close" onclick="closeModal('fileModal')">Vào bản đồ hiện tại (không chọn file)</span>
+    </div>
+  </div>
+
+  <!-- Modal Quản lý Lớp (Layers) -->
+  <div class="modal-bg" id="layerModal">
+    <div class="modal-box">
+      <h3>Quản lý Lớp (Layers)</h3>
+      <p class="sub">Bật/tắt từng lớp đối tượng trong bản vẽ</p>
+      <div id="layerListContainer"></div>
+      <span class="link-close" onclick="closeModal('layerModal')">Đóng</span>
+    </div>
+  </div>
+
+  <!-- Modal Chọn Hệ Tọa Độ VN-2000 -->
+  <div class="modal-bg" id="vn2000Modal">
+    <div class="modal-box">
+      <h3>Chọn Hệ Tọa Độ VN-2000</h3>
+      <p class="sub">Chọn kinh tuyến trục của tỉnh / dự án</p>
+      <div class="opt-card" onclick="setKTT('TP.HCM', '105°45\'', 105.75)">
+        <div><div class="title">TP.HCM · Tiền Giang · Long An</div><div class="desc">Kinh tuyến trục 105°45' (Múi 3°)</div></div>
+      </div>
+      <div class="opt-card" onclick="setKTT('Đồng Nai', '105°30\'', 105.50)">
+        <div><div class="title">Đồng Nai · Bình Dương · Tây Ninh</div><div class="desc">Kinh tuyến trục 105°30' (Múi 3°)</div></div>
+      </div>
+      <div class="opt-card" onclick="setKTT('Cần Thơ', '105°00\'', 105.00)">
+        <div><div class="title">Cần Thơ · Đồng Tháp · An Giang · Kiên Giang</div><div class="desc">Kinh tuyến trục 105°00' (Múi 3°)</div></div>
+      </div>
+      <div class="opt-card" onclick="setKTT('Sóc Trăng', '104°45\'', 104.75)">
+        <div><div class="title">Sóc Trăng · Bạc Liêu</div><div class="desc">Kinh tuyến trục 104°45' (Múi 3°)</div></div>
+      </div>
+      <div class="opt-card" onclick="setKTT('Cà Mau', '104°30\'', 104.50)">
+        <div><div class="title">Cà Mau</div><div class="desc">Kinh tuyến trục 104°30' (Múi 3°)</div></div>
+      </div>
+      <span class="link-close" onclick="closeModal('vn2000Modal')">Đóng</span>
+    </div>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://unpkg.com/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/dist/dxf-parser.min.js"></script>
+
+  <script>
+    // 1. KHỞI TẠO BẢN ĐỒ
+    const map = L.map('map', { zoomControl: false, maxZoom: 22 }).setView([10.7769, 106.7009], 14);
+    L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+
+    let showRoadLabels = true;
+    let basemapType = 0;
+    let tileLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 22 }).addTo(map);
+
+    function updateBasemap() {
+      map.removeLayer(tileLayer);
+      if (basemapType === 0) {
+        const lyrs = showRoadLabels ? 'y' : 's';
+        tileLayer = L.tileLayer(`https://mt1.google.com/vt/lyrs=${lyrs}&x={x}&y={y}&z={z}`, { maxZoom: 22 }).addTo(map);
+      } else if (basemapType === 1) {
+        tileLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 22 }).addTo(map);
+      } else {
+        tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20 }).addTo(map);
+      }
+    }
+
+    function switchBasemap() {
+      basemapType = (basemapType + 1) % 3;
+      updateBasemap();
+    }
+
+    function toggleLabels() {
+      showRoadLabels = !showRoadLabels;
+      document.getElementById('btnLabel').classList.toggle('active', showRoadLabels);
+      if (basemapType === 0) updateBasemap();
+    }
+
+    // La bàn xoay bản đồ
+    let compassEnabled = false;
+    function toggleCompass() {
+      compassEnabled = !compassEnabled;
+      document.getElementById('btnCompass').classList.toggle('active', compassEnabled);
+      if (compassEnabled && window.DeviceOrientationEvent) {
+        window.addEventListener('deviceorientation', handleOrientation);
+      } else {
+        window.removeEventListener('deviceorientation', handleOrientation);
+        document.getElementById('map').style.transform = 'rotate(0deg)';
+      }
+    }
+    function handleOrientation(e) {
+      if (!compassEnabled) return;
+      const heading = e.webkitCompassHeading || (360 - e.alpha);
+      if (heading) document.getElementById('map').style.transform = `rotate(${-heading}deg)`;
+    }
+
+    // 2. HỆ TỌA ĐỘ VN-2000 & TÌM KIẾM ĐA NĂNG (TỌA ĐỘ + ĐỊA DANH)
+    let currentLon0 = 105.75;
+    function setKTT(province, label, lon0) {
+      currentLon0 = lon0;
+      document.getElementById('pillVN2000').innerText = `VN2000 · ${province} · ${label}`;
+      closeModal('vn2000Modal');
+    }
+
+    function getVN2000Proj() {
+      return `+proj=tmerc +lat_0=0 +lon_0=${currentLon0} +k=0.9999 +x_0=500000 +y_0=0 +ellps=WGS84 +towgs84=-191.90441429,-39.30318279,-111.45032835,-0.00928836,0.01975479,-0.00427372,0.252906278 +units=m +no_defs`;
+    }
+
+    function vn2000ToWgs84(xBac, yDong) {
+      const [lon, lat] = proj4(getVN2000Proj(), 'EPSG:4326', [yDong, xBac]);
+      return [lat, lon];
+    }
+
+    function wgs84ToVn2000(lat, lon) {
+      const [yDong, xBac] = proj4('EPSG:4326', getVN2000Proj(), [lon, lat]);
+      return { x: xBac, y: yDong };
+    }
+
+    async function doSearch() {
+      const val = document.getElementById('searchInput').value.trim();
+      if (!val) return;
+      const parts = val.split(/[\s,;]+/).map(Number);
+      
+      // 1. Kiểm tra nếu là cặp số tọa độ
+      if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+        let lat, lon, x, y;
+        if (Math.abs(parts[0]) <= 90 && Math.abs(parts[1]) <= 180) {
+          lat = parts[0]; lon = parts[1];
+          const vn = wgs84ToVn2000(lat, lon);
+          x = vn.x; y = vn.y;
+        } else {
+          x = parts[0]; y = parts[1];
+          if (x < 1000000 && y > 1000000) [x, y] = [y, x];
+          [lat, lon] = vn2000ToWgs84(x, y);
+        }
+        jumpToLocation(lat, lon, `<b>📍 Điểm tọa độ</b><br>VN2000: X=${x.toFixed(3)}, Y=${y.toFixed(3)}<br>WGS84: ${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+        return;
+      }
+
+      // 2. Nếu là chữ -> Tìm địa danh qua Nominatim OpenStreetMap
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(val + ', Vietnam')}&limit=1`);
+        const data = await res.json();
+        if (data && data.length > 0) {
+          const lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
+          const vn = wgs84ToVn2000(lat, lon);
+          jumpToLocation(lat, lon, `<b>📍 ${data[0].display_name}</b><br>VN2000: X=${vn.x.toFixed(2)}, Y=${vn.y.toFixed(2)}`);
+        } else {
+          alert('Không tìm thấy địa danh hoặc sai định dạng tọa độ.');
+        }
+      } catch (e) {
+        alert('Lỗi tìm kiếm địa danh. Hãy kiểm tra kết nối mạng.');
+      }
+    }
+
+    function jumpToLocation(lat, lon, html) {
+      map.setView([lat, lon], 18);
+      L.marker([lat, lon]).addTo(map)
+        .bindPopup(`${html}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" target="_blank" style="display:inline-block;margin-top:5px;color:#2563eb;font-weight:600;">🧭 Chỉ đường Google Maps</a>`)
+        .openPopup();
+    }
+
+    // 3. QUẢN LÝ LỚP (LAYERS) & BẮT ĐIỂM (SNAP)
+    let layerGroups = {}; // { layerName: L.LayerGroup }
+    let fullGeoJSON = { type: 'FeatureCollection', features: [] };
+    let snapEnabled = true;
+    let snapVertices = [];
+    const snapIcon = L.marker([0, 0], { icon: L.divIcon({ className: 'snap-box', iconSize: [14, 14] }), interactive: false });
+
+    function toggleSnap() {
+      snapEnabled = !snapEnabled;
+      document.getElementById('btnSnap').classList.toggle('active', snapEnabled);
+    }
+
+    function getSnappedLatLng(latlng) {
+      if (!snapEnabled || snapVertices.length === 0) return latlng;
+      const pt = map.latLngToContainerPoint(latlng);
+      let minDist = 22, best = latlng;
+      for (let i = 0; i < snapVertices.length; i++) {
+        const vPt = map.latLngToContainerPoint(snapVertices[i]);
+        const d = pt.distanceTo(vPt);
+        if (d < minDist) { minDist = d; best = L.latLng(snapVertices[i][0], snapVertices[i][1]); }
+      }
+      return best;
+    }
+
+    map.on('mousemove', (e) => {
+      if (!activeTool || !snapEnabled) { map.removeLayer(snapIcon); return; }
+      const snapped = getSnappedLatLng(e.latlng);
+      if (!snapped.equals(e.latlng)) snapIcon.setLatLng(snapped).addTo(map);
+      else map.removeLayer(snapIcon);
+    });
+
+    function clearAllLayers() {
+      Object.values(layerGroups).forEach(lg => map.removeLayer(lg));
+      layerGroups = {};
+      fullGeoJSON = { type: 'FeatureCollection', features: [] };
+      snapVertices = [];
+    }
+
+    function renderGeoJSONByLayers(geojson) {
+      clearAllLayers();
+      fullGeoJSON = geojson;
+      const colors = ['#ef4444', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#ec4899'];
+      let colorIdx = 0;
+
+      geojson.features.forEach(feat => {
+        const lName = (feat.properties && (feat.properties.layer || feat.properties.name)) || 'Mặc định';
+        if (!layerGroups[lName]) {
+          layerGroups[lName] = L.layerGroup().addTo(map);
+          layerGroups[lName].customColor = colors[colorIdx++ % colors.length];
+        }
+        const col = layerGroups[lName].customColor;
+
+        if (feat.properties && feat.properties.isText && feat.geometry.type === 'Point') {
+          const [lon, lat] = feat.geometry.coordinates;
+          L.marker([lat, lon], {
+            icon: L.divIcon({ className: 'cad-text-label', html: feat.properties.text })
+          }).addTo(layerGroups[lName]);
+        } else {
+          L.geoJSON(feat, {
+            style: { color: col, weight: 2.5, fillOpacity: 0.15 },
+            pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 4, color: '#facc15', fillColor: col, fillOpacity: 1 }),
+            onEachFeature: (f, layer) => {
+              if (f.properties && f.properties.name) layer.bindPopup(`<b>${f.properties.name}</b><br>Lớp: ${lName}`);
+            }
+          }).addTo(layerGroups[lName]);
+        }
+      });
+
+      turf.coordEach(geojson, c => snapVertices.push([c[1], c[0]]));
+      zoomToData();
+    }
+
+    function openLayerManager() {
+      const names = Object.keys(layerGroups);
+      if (names.length === 0) return alert('Chưa có lớp dữ liệu nào được mở.');
+      const container = document.getElementById('layerListContainer');
+      container.innerHTML = '';
+      names.forEach(name => {
+        const lg = layerGroups[name];
+        const checked = map.hasLayer(lg) ? 'checked' : '';
+        const row = document.createElement('div');
+        row.className = 'layer-row';
+        row.innerHTML = `
+          <label>
+            <input type="checkbox" ${checked} onchange="toggleSingleLayer('${name.replace(/'/g, "\'")}', this.checked)" />
+            <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${lg.customColor};"></span>
+            <span>${name}</span>
+          </label>
+        `;
+        container.appendChild(row);
+      });
+      openModal('layerModal');
+    }
+
+    function toggleSingleLayer(name, visible) {
+      const lg = layerGroups[name];
+      if (!lg) return;
+      if (visible) lg.addTo(map);
+      else map.removeLayer(lg);
+    }
+
+    function zoomToData() {
+      const bounds = L.latLngBounds([]);
+      Object.values(layerGroups).forEach(lg => {
+        if (map.hasLayer(lg)) {
+          lg.eachLayer(l => {
+            if (l.getBounds) bounds.extend(l.getBounds());
+            else if (l.getLatLng) bounds.extend(l.getLatLng());
+          });
+        }
+      });
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [30, 30] });
+    }
+
+    // 4. ĐỌC FILE KMZ / KML / DXF (HỖ TRỢ LINE, POLYLINE, CIRCLE, ARC, TEXT)
+    async function loadFile(event, type) {
+      const file = event.target.files[0];
+      if (!file) return;
+      closeModal('fileModal');
+      document.getElementById('pillFile').innerText = 'Đang tải: ' + file.name;
+
+      try {
+        let geojson = null;
+        if (type === 'kmz') {
+          if (file.name.toLowerCase().endsWith('.kmz')) {
+            const zip = await JSZip.loadAsync(file);
+            const kmlFile = Object.values(zip.files).find(f => f.name.toLowerCase().endsWith('.kml'));
+            const kmlText = await kmlFile.async('text');
+            geojson = toGeoJSON.kml(new DOMParser().parseFromString(kmlText, 'text/xml'));
+          } else {
+            const text = await file.text();
+            geojson = toGeoJSON.kml(new DOMParser().parseFromString(text, 'text/xml'));
+          }
+        } else if (type === 'dxf') {
+          const text = await file.text();
+          const dxf = new DxfParser().parseSync(text);
+          geojson = parseDxfFull(dxf);
+        }
+
+        if (geojson && geojson.features.length > 0) {
+          renderGeoJSONByLayers(geojson);
+          document.getElementById('pillFile').innerText = `📄 ${file.name} (${geojson.features.length})`;
+        } else {
+          alert('Không đọc được đối tượng trong file.');
+          document.getElementById('pillFile').innerText = 'Chưa mở file';
+        }
+      } catch (err) {
+        alert('Lỗi đọc file: ' + err.message);
+        document.getElementById('pillFile').innerText = 'Chưa mở file';
+      }
+    }
+
+    function parseDxfFull(dxf) {
+      const features = [];
+      (dxf.entities || []).forEach(ent => {
+        const layer = ent.layer || '0';
+        if ((ent.type === 'LINE' || ent.type === 'LWPOLYLINE' || ent.type === 'POLYLINE') && ent.vertices) {
+          const coords = ent.vertices.map(v => {
+            const [lat, lon] = vn2000ToWgs84(v.y, v.x);
+            return [lon, lat];
+          });
+          if (ent.shape && coords.length > 2) coords.push(coords[0]);
+          features.push({ type: 'Feature', properties: { layer, name: layer }, geometry: { type: 'LineString', coordinates: coords } });
+        } else if (ent.type === 'CIRCLE' && ent.center && ent.radius) {
+          const coords = [];
+          for (let a = 0; a <= 360; a += 15) {
+            const rad = a * Math.PI / 180;
+            const [lat, lon] = vn2000ToWgs84(ent.center.y + ent.radius * Math.sin(rad), ent.center.x + ent.radius * Math.cos(rad));
+            coords.push([lon, lat]);
+          }
+          features.push({ type: 'Feature', properties: { layer, name: layer }, geometry: { type: 'LineString', coordinates: coords } });
+        } else if (ent.type === 'ARC' && ent.center && ent.radius) {
+          const coords = [];
+          let start = ent.startAngle || 0, end = ent.endAngle || 360;
+          if (end < start) end += 360;
+          for (let a = start; a <= end; a += 10) {
+            const rad = a * Math.PI / 180;
+            const [lat, lon] = vn2000ToWgs84(ent.center.y + ent.radius * Math.sin(rad), ent.center.x + ent.radius * Math.cos(rad));
+            coords.push([lon, lat]);
+          }
+          features.push({ type: 'Feature', properties: { layer, name: layer }, geometry: { type: 'LineString', coordinates: coords } });
+        } else if ((ent.type === 'TEXT' || ent.type === 'MTEXT') && (ent.startPoint || ent.position)) {
+          const pt = ent.startPoint || ent.position;
+          const [lat, lon] = vn2000ToWgs84(pt.y, pt.x);
+          const cleanText = (ent.text || '').replace(/\P/g, ' ').replace(/\{|\}/g, '');
+          if (cleanText.trim()) {
+            features.push({
+              type: 'Feature',
+              properties: { layer, name: cleanText, text: cleanText, isText: true },
+              geometry: { type: 'Point', coordinates: [lon, lat] }
+            });
+          }
+        }
+      });
+      return { type: 'FeatureCollection', features };
+    }
+
+    // 5. XUẤT NGƯỢC DỮ LIỆU SANG FILE .KMZ (MỞ TRÊN GOOGLE EARTH)
+    async function exportCurrentDataToKMZ() {
+      const features = [...fullGeoJSON.features];
+      // Gộp thêm các nét vẽ tay hiện trường nếu có
+      drawnFeatures.forEach(f => features.push(f));
+
+      if (features.length === 0) return alert('Chưa có dữ liệu bản vẽ hoặc nét vẽ nào để xuất KMZ!');
+
+      let placemarks = '';
+      features.forEach((f, idx) => {
+        const name = (f.properties && (f.properties.name || f.properties.text)) || `Doi_tuong_${idx + 1}`;
+        if (f.geometry.type === 'Point') {
+          const [lon, lat] = f.geometry.coordinates;
+          placemarks += `<Placemark><name>${escapeXml(name)}</name><Point><coordinates>${lon},${lat},0</coordinates></Point></Placemark>
+`;
+        } else if (f.geometry.type === 'LineString') {
+          const coords = f.geometry.coordinates.map(c => `${c[0]},${c[1]},0`).join(' ');
+          placemarks += `<Placemark><name>${escapeXml(name)}</name><Style><LineStyle><color>ff0000ff</color><width>2</width></LineStyle></Style><LineString><coordinates>${coords}</coordinates></LineString></Placemark>
+`;
+        } else if (f.geometry.type === 'Polygon') {
+          const coords = f.geometry.coordinates[0].map(c => `${c[0]},${c[1]},0`).join(' ');
+          placemarks += `<Placemark><name>${escapeXml(name)}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+`;
+        }
+      });
+
+      const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document><name>Du_lieu_hien_truong_VN2000</name>${placemarks}</Document>
+</kml>`;
+
+      const zip = new JSZip();
+      zip.file('doc.kml', kml);
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `BanDo_HienTruong_${Date.now()}.kmz`;
+      a.click();
+      closeModal('fileModal');
+    }
+
+    function escapeXml(unsafe) {
+      return String(unsafe).replace(/[<>&'"]/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', "'":'&apos;', '"':'&quot;' }[c]));
+    }
+
+    // 6. CÔNG CỤ ĐO (DÀI / DIỆN TÍCH / VUÔNG GÓC) & VẼ GHI CHÚ
+    let activeTool = null;
+    let pts = [];
+    let toolLayer = L.layerGroup().addTo(map);
+    let drawnLayer = L.layerGroup().addTo(map);
+    let drawnFeatures = [];
+
+    function openMeasureMenu() {
+      showCard('Chọn chế độ đo đạc', 'Chạm vào công cụ bên dưới để bắt đầu đo:', `
+        <button class="chip-btn blue" onclick="startTool('dist')">📏 Đo dài</button>
+        <button class="chip-btn blue" onclick="startTool('area')">📐 Diện tích</button>
+        <button class="chip-btn blue" onclick="startTool('perp')">⊥ Vuông góc tuyến</button>
+      `);
+    }
+
+    function openDrawMenu() {
+      startTool('draw');
+    }
+
+    function startTool(tool) {
+      if (tool === 'perp' && fullGeoJSON.features.length === 0) {
+        return alert('Mở file KMZ hoặc DXF trước để đo vuông góc vào tuyến!');
+      }
+      activeTool = tool;
+      pts = [];
+      toolLayer.clearLayers();
+      document.getElementById('btnMeasure').classList.toggle('active', ['dist','area','perp'].includes(tool));
+      document.getElementById('btnDraw').classList.toggle('active', tool === 'draw');
+
+      if (tool === 'dist') showCard('Đo khoảng cách', 'Chạm các điểm trên bản đồ...', `<button class="chip-btn red" onclick="clearTool()">Xóa</button>`);
+      if (tool === 'area') showCard('Đo diện tích', 'Chạm từ 3 điểm trở lên...', `<button class="chip-btn red" onclick="clearTool()">Xóa</button>`);
+      if (tool === 'draw') showCard('Vẽ tuyến / Ghim điểm hiện trường', 'Chạm các điểm trên bản đồ rồi bấm Lưu nét vẽ:', `
+        <button class="chip-btn green" onclick="saveDrawnLine()">💾 Lưu nét vẽ</button>
+        <button class="chip-btn blue" onclick="exportCurrentDataToKMZ()">📤 Xuất KMZ</button>
+        <button class="chip-btn red" onclick="clearDrawn()">Xóa hết nét vẽ</button>
+      `);
+      if (tool === 'perp') showCard('Đo vuông góc tim tuyến', 'Chạm điểm trên bản đồ hoặc đo từ GPS:', `
+        <button class="chip-btn blue" onclick="perpFromGPS()">📍 Từ vị trí GPS</button>
+        <button class="chip-btn red" onclick="clearTool()">Xóa</button>
+      `);
+    }
+
+    map.on('click', (e) => {
+      if (!activeTool) return;
+      const pt = getSnappedLatLng(e.latlng);
+      if (activeTool === 'perp') return calcPerp(pt);
+
+      pts.push(pt);
+      toolLayer.clearLayers();
+      pts.forEach(p => L.circleMarker(p, { radius: 5, color: '#38bdf8', fillColor: '#fff', fillOpacity: 1 }).addTo(toolLayer));
+
+      if (pts.length < 2) return;
+      const coords = pts.map(p => [p.lng, p.lat]);
+
+      if (activeTool === 'dist' || activeTool === 'draw') {
+        L.polyline(pts, { color: activeTool === 'draw' ? '#f59e0b' : '#38bdf8', weight: 3 }).addTo(toolLayer);
+        const len = turf.length(turf.lineString(coords), { units: 'meters' });
+        document.getElementById('cardBody').innerHTML = `Chiều dài: <b style="color:#4ade80; font-size:15px;">${len.toFixed(2)} m</b>`;
+      } else if (activeTool === 'area' && pts.length >= 3) {
+        L.polygon(pts, { color: '#10b981', weight: 2, fillOpacity: 0.25 }).addTo(toolLayer);
+        const area = turf.area(turf.polygon([[...coords, coords[0]]]));
+        document.getElementById('cardBody').innerHTML = `Diện tích: <b style="color:#4ade80; font-size:15px;">${area.toFixed(2)} m²</b> (${(area/10000).toFixed(4)} ha)`;
+      }
+    });
+
+    function saveDrawnLine() {
+      if (pts.length === 0) return alert('Chưa có điểm vẽ nào.');
+      const label = prompt('Nhập tên ghi chú cho nét vẽ này:', `Ghi_chu_${drawnFeatures.length + 1}`) || 'Ghi_chu';
+      if (pts.length === 1) {
+        L.marker(pts[0]).bindPopup(`<b>${label}</b>`).addTo(drawnLayer);
+        drawnFeatures.push({ type: 'Feature', properties: { name: label }, geometry: { type: 'Point', coordinates: [pts[0].lng, pts[0].lat] } });
+      } else {
+        L.polyline(pts, { color: '#f59e0b', weight: 3.5 }).bindPopup(`<b>${label}</b>`).addTo(drawnLayer);
+        drawnFeatures.push({ type: 'Feature', properties: { name: label }, geometry: { type: 'LineString', coordinates: pts.map(p => [p.lng, p.lat]) } });
+      }
+      pts = [];
+      toolLayer.clearLayers();
+      document.getElementById('cardBody').innerHTML = `Đã lưu <b>${label}</b>! Có thể vẽ tiếp hoặc bấm Xuất KMZ.`;
+    }
+
+    function clearDrawn() {
+      pts = []; toolLayer.clearLayers(); drawnLayer.clearLayers(); drawnFeatures = [];
+    }
+
+    function perpFromGPS() {
+      if (!gpsLatLng) return alert('Hãy bật nút GPS trước!');
+      calcPerp(gpsLatLng);
+    }
+
+    function calcPerp(pt) {
+      toolLayer.clearLayers();
+      const target = turf.point([pt.lng, pt.lat]);
+      let bestSnap = null, minDist = Infinity, bestLine = null;
+
+      turf.flattenEach(fullGeoJSON, feat => {
+        if (feat.geometry.type === 'LineString' || feat.geometry.type === 'Polygon') {
+          const line = feat.geometry.type === 'Polygon' ? turf.polygonToLine(feat) : feat;
+          const snapped = turf.nearestPointOnLine(line, target, { units: 'meters' });
+          if (snapped.properties.dist < minDist) { minDist = snapped.properties.dist; bestSnap = snapped; bestLine = line; }
+        }
+      });
+
+      if (bestSnap) {
+        const sLatLng = L.latLng(bestSnap.geometry.coordinates[1], bestSnap.geometry.coordinates[0]);
+        L.circleMarker(pt, { radius: 6, color: '#ef4444', fillOpacity: 1 }).addTo(toolLayer);
+        L.circleMarker(sLatLng, { radius: 6, color: '#22c55e', fillOpacity: 1 }).addTo(toolLayer);
+        L.polyline([pt, sLatLng], { color: '#facc15', weight: 3, dashArray: '6,6' }).addTo(toolLayer);
+
+        const idx = bestSnap.properties.index || 0;
+        const coords = bestLine.geometry.coordinates;
+        let side = '';
+        if (coords.length > idx + 1) {
+          const p1 = coords[idx], p2 = coords[idx + 1], p0 = [pt.lng, pt.lat];
+          const cross = (p2[0] - p1[0]) * (p0[1] - p1[1]) - (p2[1] - p1[1]) * (p0[0] - p1[0]);
+          side = cross > 0 ? '<b style="color:#38bdf8;">BÊN TRÁI</b>' : '<b style="color:#fb923c;">BÊN PHẢI</b>';
+        }
+        const vn = wgs84ToVn2000(pt.lat, pt.lng);
+        document.getElementById('cardBody').innerHTML = `Khoảng cách vuông góc: <b style="color:#4ade80; font-size:16px;">${minDist.toFixed(2)} m</b> (${side})<br><span style="font-size:12px; color:#94a3b8;">VN2000: X=${vn.x.toFixed(2)}, Y=${vn.y.toFixed(2)}</span>`;
+      }
+    }
+
+    function clearTool() { pts = []; toolLayer.clearLayers(); }
+
+    // 7. GPS & HÀNH TRÌNH
+    let watchId = null, gpsMarker = null, gpsCircle = null, gpsLatLng = null;
+    let isTracking = false, trackPts = [], trackLine = L.polyline([], { color: '#a855f7', weight: 4 }).addTo(map);
+
+    function toggleGPS() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId); watchId = null;
+        if (gpsMarker) map.removeLayer(gpsMarker);
+        if (gpsCircle) map.removeLayer(gpsCircle);
+        document.getElementById('btnGPS').classList.remove('active');
+        return;
+      }
+      document.getElementById('btnGPS').classList.add('active');
+      let first = true;
+      watchId = navigator.geolocation.watchPosition(pos => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        gpsLatLng = L.latLng(latitude, longitude);
+        const vn = wgs84ToVn2000(latitude, longitude);
+        if (!gpsMarker) {
+          gpsMarker = L.circleMarker(gpsLatLng, { radius: 8, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
+          gpsCircle = L.circle(gpsLatLng, { radius: accuracy, color: '#3b82f6', weight: 1, fillOpacity: 0.15 }).addTo(map);
+        } else {
+          gpsMarker.setLatLng(gpsLatLng);
+          gpsCircle.setLatLng(gpsLatLng).setRadius(accuracy);
+        }
+        gpsMarker.bindPopup(`<b>📍 Vị trí GPS</b><br>Sai số: ±${accuracy.toFixed(1)}m<br>VN2000 X: ${vn.x.toFixed(2)}<br>VN2000 Y: ${vn.y.toFixed(2)}`);
+        if (first) { map.setView(gpsLatLng, 18); first = false; }
+        if (isTracking) { trackPts.push([longitude, latitude]); trackLine.addLatLng(gpsLatLng); }
+      }, () => alert('Hãy mở bằng Chrome và cấp quyền Vị trí!'), { enableHighAccuracy: true });
+    }
+
+    function toggleTracking() {
+      if (!isTracking) {
+        if (watchId === null) toggleGPS();
+        isTracking = true; trackPts = []; trackLine.setLatLngs([]);
+        document.getElementById('btnTrack').classList.add('active');
+        showCard('Đang lưu hành trình', 'Di chuyển ngoài hiện trường để ghi vết...', `<button class="chip-btn blue" onclick="exportKML()">💾 Xuất KML</button><button class="chip-btn red" onclick="toggleTracking()">Dừng</button>`);
+      } else {
+        isTracking = false;
+        document.getElementById('btnTrack').classList.remove('active');
+        showCard('Đã dừng hành trình', `Đã ghi ${trackPts.length} điểm tọa độ.`, `<button class="chip-btn blue" onclick="exportKML()">💾 Tải file KML</button>`);
+      }
+    }
+
+    function exportKML() {
+      if (trackPts.length < 2) return alert('Chưa đủ điểm để xuất.');
+      const coords = trackPts.map(c => `${c[0]},${c[1]},0`).join(' ');
+      const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>HanhTrinh</name><LineString><coordinates>${coords}</coordinates></LineString></Placemark></Document></kml>`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' }));
+      a.download = `HanhTrinh_${Date.now()}.kml`;
+      a.click();
+    }
+
+    // 8. NHẤN GIỮ MÀN HÌNH ĐỂ CHỈ ĐƯỜNG
+    map.on('contextmenu', e => {
+      const { lat, lng } = e.latlng;
+      const vn = wgs84ToVn2000(lat, lng);
+      L.popup().setLatLng(e.latlng).setContent(`
+        <b>📍 Tọa độ điểm chọn</b><br>
+        VN2000: X=${vn.x.toFixed(2)}, Y=${vn.y.toFixed(2)}<br>
+        WGS84: ${lat.toFixed(6)}, ${lng.toFixed(6)}<br>
+        <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" style="display:inline-block;margin-top:6px;background:#2563eb;color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none;">🧭 Chỉ đường Google Maps</a>
+      `).openOn(map);
+    });
+
+    // TIỆN ÍCH UI
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+    function showCard(title, body, btns = '') {
+      document.getElementById('cardTitle').innerText = title;
+      document.getElementById('cardBody').innerHTML = body;
+      document.getElementById('cardBtns').innerHTML = btns;
+      document.getElementById('floatCard').classList.add('show');
+    }
+    function closeCard() {
+      document.getElementById('floatCard').classList.remove('show');
+      activeTool = null; clearTool();
+      document.getElementById('btnMeasure').classList.remove('active');
+      document.getElementById('btnDraw').classList.remove('active');
+    }
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+      else document.exitFullscreen();
+    }
+  </script>
+</body>
+</html>
